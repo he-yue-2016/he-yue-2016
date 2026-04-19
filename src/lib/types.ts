@@ -30,3 +30,8 @@ export interface Post {
   htmlUrl: string;
   excerpt: string;
 }
+
+export interface ApiResult<T> {
+  data: T;
+  error: string | null;
+}

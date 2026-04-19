@@ -1,4 +1,4 @@
-import { GitHubIssue, Post } from "./types";
+import { GitHubIssue, Post, ApiResult } from "./types";
 
 interface FetchOptions extends RequestInit {
   next?: { revalidate?: number };
@@ -53,11 +53,10 @@ function toPost(issue: GitHubIssue): Post {
   };
 }
 
-export async function getPublishedIssues(): Promise<Post[]> {
+export async function getPublishedIssues(): Promise<ApiResult<Post[]>> {
   try {
     const params = new URLSearchParams({
       labels: "published",
-      state: "closed",
       sort: "created",
       direction: "desc",
       per_page: "100",
@@ -71,21 +70,24 @@ export async function getPublishedIssues(): Promise<Post[]> {
     const response = await fetch(`${BASE_URL}?${params.toString()}`, fetchOptions);
 
     if (!response.ok) {
-      console.error(
-        `GitHub API error: ${response.status} ${response.statusText}`
-      );
-      return [];
+      const errorMsg = `GitHub API error: ${response.status} ${response.statusText}`;
+      console.error(errorMsg);
+      return { data: [], error: errorMsg };
     }
 
     const issues: GitHubIssue[] = await response.json();
-    return issues.filter((issue) => !issue.pull_request).map(toPost);
+    return {
+      data: issues.filter((issue) => !issue.pull_request).map(toPost),
+      error: null,
+    };
   } catch (error) {
+    const errorMsg = error instanceof Error ? error.message : "Unknown error";
     console.error("Failed to fetch published issues:", error);
-    return [];
+    return { data: [], error: errorMsg };
   }
 }
 
-export async function getIssueBySlug(slug: number): Promise<Post | null> {
+export async function getIssueBySlug(slug: number): Promise<ApiResult<Post | null>> {
   try {
     const fetchOptions: FetchOptions = {
       headers,
@@ -95,24 +97,24 @@ export async function getIssueBySlug(slug: number): Promise<Post | null> {
     const response = await fetch(`${BASE_URL}/${slug}`, fetchOptions);
 
     if (!response.ok) {
-      console.error(
-        `GitHub API error: ${response.status} ${response.statusText}`
-      );
-      return null;
+      const errorMsg = `GitHub API error: ${response.status} ${response.statusText}`;
+      console.error(errorMsg);
+      return { data: null, error: errorMsg };
     }
 
     const issue: GitHubIssue = await response.json();
 
     const hasPublishedLabel = issue.labels.some(
-      (label) => label.name === "published"
+      (label) => label.name.toLowerCase() === "published"
     );
     if (!hasPublishedLabel) {
-      return null;
+      return { data: null, error: "文章未发布" };
     }
 
-    return toPost(issue);
+    return { data: toPost(issue), error: null };
   } catch (error) {
+    const errorMsg = error instanceof Error ? error.message : "Unknown error";
     console.error(`Failed to fetch issue #${slug}:`, error);
-    return null;
+    return { data: null, error: errorMsg };
   }
 }
